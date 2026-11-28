@@ -18,6 +18,13 @@ from sync_versioning import enable_hook
 
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN, END = '<!-- fiskwise-managed:start -->', '<!-- fiskwise-managed:end -->'
+GIT_TIMEOUT = 600  # seconds for clone/fetch; a private or unreachable remote must not hang the agent
+COMPONENT_CONFIGS = {'wise-writing': ('.wise-writing', '.academic-writing', 'academic_writing_path'),
+                     'index-wise': ('.index-wise', '.index-template', 'index_template_path'),
+                     'spict-wise': ('.spict-wise', '.spict-template', 'spict_template_path'),
+                     'gadget-wise': ('.gadget-wise', '.gadget-wise', 'gadget_wise_path'),
+                     'BAIT': ('.bait', '.bait', 'bait_path'),
+                     'wise-presentations': ('.wise-presentations', '.wise-presentations', 'wise_presentations_path')}
 
 def stamp():
     return dt.datetime.now(dt.timezone.utc).isoformat()
@@ -52,15 +59,40 @@ def replace_block(text, replacement):
         return text.replace(old, replacement or '', 1)
     return text.rstrip() + '\n\n' + replacement + '\n' if replacement else text
 
-def git(path, *args):
-    return subprocess.check_output(['git', '-C', str(path), *args], text=True).strip()
+def git_env():
+    """Never let git prompt for credentials; an agent cannot answer the prompt."""
+    return dict(os.environ, GIT_TERMINAL_PROMPT='0')
+
+def git(path, *args, timeout=None):
+    return subprocess.check_output(['git', '-C', str(path), *args], text=True,
+                                   env=git_env(), timeout=timeout).strip()
+
+def read_json(path):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+def write_atomic(path, text, mode=0o600):
+    """Write UTF-8 text via a private temporary file, fsync, then rename over the target."""
+    path = Path(path)
+    temporary = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    if os.name != 'nt':
+        path.chmod(mode)
 
 def pack_version(path):
     result = {'version': None, 'date': None, 'revision': None}
     file = Path(path) / 'VERSION'
     if file.exists():
         for key in ['version', 'date']:
-            match = re.search(r'^' + key + r':\s*(\S+)', file.read_text(), re.M)
+            match = re.search(r'^' + key + r':\s*(\S+)', file.read_text(encoding='utf-8'), re.M)
             if match:
                 result[key] = match[1]
     if (Path(path) / '.git').exists():
@@ -74,8 +106,8 @@ class Manager:
         self.home = Path(home or Path.home()).resolve()
         self.state_dir = self.home / '.fiskwise'
         self.state_file = self.state_dir / 'config.json'
-        self.inventory = {p['name']: p for p in json.loads((self.root / 'packages.json').read_text())}
-        self.state = json.loads(self.state_file.read_text()) if self.state_file.exists() else {
+        self.inventory = {p['name']: p for p in read_json(self.root / 'packages.json')}
+        self.state = read_json(self.state_file) if self.state_file.exists() else {
             'schema_version': 1, 'enabled': True, 'components': {}, 'registrations': [],
             'consent': {'r_packages': None}, 'databases': [], 'history': []}
         if self.state.get('schema_version') != 1:
@@ -96,11 +128,7 @@ class Manager:
 
     def save(self):
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        temporary = self.state_file.with_suffix('.tmp')
-        temporary.write_text(json.dumps(self.state, indent=2) + '\n')
-        os.replace(temporary, self.state_file)
-        if os.name != 'nt':
-            self.state_file.chmod(0o600)
+        write_atomic(self.state_file, json.dumps(self.state, indent=2) + '\n')
 
     def backup(self, path):
         path = Path(path)
@@ -155,18 +183,12 @@ class Manager:
         existing = self.state['components'].get(name, {}).get('path')
         if existing and (Path(existing) / 'AGENTS.md').exists():
             return Path(existing).resolve()
-        configs = {'wise-writing': ('.wise-writing', '.academic-writing', 'academic_writing_path'),
-                   'index-wise': ('.index-wise', '.index-template', 'index_template_path'),
-                   'spict-wise': ('.spict-wise', '.spict-template', 'spict_template_path'),
-                   'gadget-wise': ('.gadget-wise', '.gadget-wise', 'gadget_wise_path'),
-                   'BAIT': ('.bait', '.bait', 'bait_path'),
-                   'wise-presentations': ('.wise-presentations', '.wise-presentations', 'wise_presentations_path')}
-        if name in configs:
-            canonical, legacy, key = configs[name]
+        if name in COMPONENT_CONFIGS:
+            canonical, legacy, key = COMPONENT_CONFIGS[name]
             for directory in dict.fromkeys([canonical, legacy]):
                 file = self.home / directory / 'config.json'
                 if file.exists():
-                    candidate = json.loads(file.read_text()).get(key)
+                    candidate = read_json(file).get(key)
                     if candidate and (Path(candidate).expanduser() / 'AGENTS.md').exists():
                         return Path(candidate).expanduser().resolve()
         return self.workspace / name
@@ -197,7 +219,7 @@ class Manager:
                 for path in sorted(parent.iterdir()):
                     if not (path / 'SKILL.md').exists() or path.name in forwarded:
                         continue
-                    source = (path / 'SKILL.md').read_text()
+                    source = (path / 'SKILL.md').read_text(encoding='utf-8')
                     if re.search(r'^\s*forwarding:\s*true\s*$', source, re.M):
                         continue
                     skill = re.search(r'^name:\s*["\']?([^\n"\']+)', source, re.M)
@@ -214,18 +236,18 @@ class Manager:
 
 For short requests (case-insensitive), read and follow the corresponding full skill:
 - `install https://github.com/DeepWaterIMR/fiskwise` or `install Fiskwise`:
-  {self.root / 'skills/fiskwise-install/SKILL.md'}
-- `check Fiskwise` or `repair Fiskwise`: {self.root / 'skills/fiskwise-check/SKILL.md'}
-- `update Fiskwise`: {self.root / 'skills/fiskwise-update/SKILL.md'}
-- `uninstall Fiskwise`: {self.root / 'skills/fiskwise-uninstall/SKILL.md'}
-- `report this to Fiskwise`: {self.root / 'skills/fiskwise-feedback/SKILL.md'}
+  `{self.root / 'skills/fiskwise-install/SKILL.md'}`
+- `check Fiskwise` or `repair Fiskwise`: `{self.root / 'skills/fiskwise-check/SKILL.md'}`
+- `update Fiskwise`: `{self.root / 'skills/fiskwise-update/SKILL.md'}`
+- `uninstall Fiskwise`: `{self.root / 'skills/fiskwise-uninstall/SKILL.md'}`
+- `report this to Fiskwise`: `{self.root / 'skills/fiskwise-feedback/SKILL.md'}`
 
 The short request is sufficient: do not ask the user to paste implementation steps.
 Installation means core skills AND the remaining runtime/onboarding workflow, subject
 only to the required package/system/data consent. Removal always needs confirmation.
 
 For scientific R work using Fiskwise or its packs, read the installed
-`fiskwise-workflow` skill at {self.root / 'skills/fiskwise-workflow/SKILL.md'}.
+`fiskwise-workflow` skill at `{self.root / 'skills/fiskwise-workflow/SKILL.md'}`.
 Use R/tidyverse, Quarto reports, and relevant ecosystem packages. Always use
 wise-writing's `r-code-style` for new or edited R code. Website/maintenance tooling
 is task-appropriate. Delegate only when estimated total cost is lower after
@@ -238,13 +260,13 @@ every ordinary commit increments patch by 0.0.1 and updates the date (VERSION fo
 knowledge packs; DESCRIPTION Version/Date for R packages). Minor or major increments
 require an explicit user request; never select them autonomously. Use the repository
 version hook; merge/rebase replay preserves existing stamps. Full policy:
-{self.root / 'docs/VERSIONING.md'}.
+`{self.root / 'docs/VERSIONING.md'}`.
 AI tools are not authors: disclose AI use and keep per-function AI records, reviewing a
 function in full before replacing another model's record:
-{self.root / 'docs/AI-DISCLOSURE.md'}.
+`{self.root / 'docs/AI-DISCLOSURE.md'}`.
 Scientific methods remain with their specialist packs. Follow BAIT for IMR Biotic
 data and keep raw data local. Package-install consent is recorded in
-{self.state_file}; system software and database downloads need their own approval.
+`{self.state_file}`; system software and database downloads need their own approval.
 {END}'''
 
     def install_plan(self, include=(), selected=None, adopt=False):
@@ -269,9 +291,37 @@ data and keep raw data local. Package-install consent is recorded in
             if not registration_allowed(self.home, target, 'block', 'fiskwise'):
                 actions.append({'action': 'preserve', 'path': str(target), 'reason': 'unsupported or redirected instruction file'})
                 continue
-            current = block(target.read_text()) if target.exists() else None
+            current = block(target.read_text(encoding='utf-8')) if target.exists() else None
             if current != self.hook_text():
                 actions.append({'action': 'route-short-requests', 'path': str(target), 'existing': target.exists()})
+        # Everything install --apply writes besides skills and routing blocks, so the preview
+        # the user approves covers the whole filesystem stage.
+        agents = self.agents(selected)
+        for name, path, _ in self.config_changes(names, agents):
+            actions.append({'action': 'write-config', 'component': name, 'path': str(path),
+                            'existing': path.exists(), 'replacement': 'back up prior file before replacing'})
+        if 'BAIT' in names:
+            source = self.location('BAIT') / 'knowledge'
+            for target in self.bait_knowledge_targets():
+                if fingerprint(target) != {'kind': 'link', 'target': str(source)}:
+                    actions.append({'action': 'register', 'owner': 'BAIT', 'skill': 'knowledge',
+                                    'path': str(target), 'source': str(source),
+                                    'existing': fingerprint(target) is not None,
+                                    'replacement': 'back up prior registration before replacing'})
+        for name in names:
+            path = self.location(name)
+            if (path / '.git').exists():
+                hook = enable_hook(path, apply=False)
+                if hook != 'enabled':
+                    actions.append({'action': 'version-hook', 'component': name, 'path': str(path), 'status': hook,
+                                    **({'change': 'git config core.hooksPath .githooks'} if hook == 'enable-needed' else {})})
+            elif not path.exists():
+                actions.append({'action': 'version-hook', 'component': name, 'path': str(path),
+                                'status': 'enable after clone when the repository hook is canonical'})
+        database = self.adoptable_database(names)
+        if database:
+            actions.append({'action': 'adopt-database', 'path': database,
+                            'note': 'record the existing BAIT database as adopted; no data accessed'})
         return {'components': names, 'agents': self.agents(selected), 'actions': actions, 'r_packages': self.state['consent'].get('r_packages'),
                 'note': 'Skill/config operations only. R/system installation and database downloads are separate.'}
 
@@ -307,6 +357,8 @@ data and keep raw data local. Package-install consent is recorded in
                     raise OSError('Use copy fallback')
                 target.symlink_to(source, target_is_directory=True)
             except OSError:
+                # Copy fallback for hosts without symlinks (Windows without developer mode).
+                # Links inside the skill are copied as files, since they could not be created either.
                 shutil.copytree(source, target, symlinks=False)
         elif update and current and current['kind'] == 'directory':
             # A managed copy can be refreshed only after its recorded fingerprint matched.
@@ -323,7 +375,7 @@ data and keep raw data local. Package-install consent is recorded in
             raise ValueError(f'Instruction file resolves outside its registered location: {target}')
         if not registration_allowed(self.home, target, 'block', 'fiskwise'):
             raise ValueError(f'Unsupported instruction file; preserve for review: {target}')
-        text = target.read_text() if target.exists() else ''
+        text = target.read_text(encoding='utf-8') if target.exists() else ''
         old = block(text)
         record = next((r for r in self.state['registrations'] if r['path'] == str(target)), None)
         if record and digest(old) != record['installed']:
@@ -334,7 +386,7 @@ data and keep raw data local. Package-install consent is recorded in
                       'backup': self.backup(target)}
         desired = self.hook_text()
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(replace_block(text, desired))
+        target.write_text(replace_block(text, desired), encoding='utf-8')
         record['installed'] = digest(desired)
         if record not in self.state['registrations']:
             self.state['registrations'].append(record)
@@ -358,7 +410,14 @@ data and keep raw data local. Package-install consent is recorded in
                     skipped[name] = f'{name} is IMR-internal and requires IMR GitLab access; skipped.'
                     continue
                 path.parent.mkdir(parents=True, exist_ok=True)
-                subprocess.run(['git', 'clone', self.inventory[name]['repo'], str(path)], check=True)
+                try:
+                    subprocess.run(['git', 'clone', self.inventory[name]['repo'], str(path)], check=True,
+                                   env=git_env(), timeout=GIT_TIMEOUT)
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                    if path.exists() and not (path / 'AGENTS.md').exists():
+                        shutil.rmtree(path, ignore_errors=True)  # a partial clone this call created
+                    skipped[name] = f'{name} could not be cloned ({type(error).__name__}); skipped.'
+                    continue
             if not (path / 'AGENTS.md').exists():
                 raise ValueError(f'Invalid pack checkout: {path}')
             old = self.state['components'].get(name, {})
@@ -366,71 +425,112 @@ data and keep raw data local. Package-install consent is recorded in
             self.save()
         names = [name for name in names if name not in skipped]
         self.notices.extend(skipped.values())
+        # A modified or unsupported entry is preserved and reported; it must not abort the
+        # rest of install or repair.
+        preserved = []
+        def attempt(action, *args, **kwargs):
+            try:
+                action(*args, **kwargs)
+            except ValueError as error:
+                preserved.append(str(error))
         for skill, (owner, source) in self.sources(names).items():
             for parent in self.skill_targets(agents):
-                target = parent / skill
-                self.register_link(target, source, owner, prefer_copy=prefer_copy)
+                attempt(self.register_link, parent / skill, source, owner, prefer_copy=prefer_copy)
         for target in self.instruction_targets(agents):
-            self.register_block(target)
+            attempt(self.register_block, target)
         self.state.setdefault('agents', {}).update({agent: {'skills': str(self.home / PROFILES[agent]['skills']), 'instructions': str(self.home / PROFILES[agent]['instructions']) if PROFILES[agent]['instructions'] else None, 'prefer_copy': prefer_copy} for agent in agents})
         self.component_configs(names, agents)
-        bait_config = self.home / '.bait/config.json'
-        if 'BAIT' in names and bait_config.exists():
-            database = json.loads(bait_config.read_text()).get('bes_db_path')
-            if database and not any(d['path'] == database for d in self.state['databases']):
-                self.state['databases'].append({'path': database, 'origin': 'adopted', 'state': 'unverified', 'note': 'Pre-existing config; no data accessed.'})
+        database = self.adoptable_database(names)
+        if database:
+            self.state['databases'].append({'path': database, 'origin': 'adopted', 'state': 'unverified', 'note': 'Pre-existing config; no data accessed.'})
         if 'BAIT' in names:
-            for directory in ['.claude', '.agents', '.codex']:
-                target = self.home / directory / 'knowledge'
-                self.register_link(target, self.location('BAIT') / 'knowledge', 'BAIT', prefer_copy=prefer_copy)
+            for target in self.bait_knowledge_targets():
+                attempt(self.register_link, target, self.location('BAIT') / 'knowledge', 'BAIT', prefer_copy=prefer_copy)
         for name in names:
             path = self.location(name)
             if (path / '.git').exists():
                 self.state['components'][name]['version_hook'] = enable_hook(path, apply=True)
+        self.notices.extend(preserved)
         self.state['enabled'] = True
         self.state['history'].append({'operation': 'install', 'at': stamp(), 'components': names,
-                                      **({'skipped': skipped} if skipped else {})})
+                                      **({'skipped': skipped} if skipped else {}),
+                                      **({'preserved': preserved} if preserved else {})})
         self.save()
         return self.state
 
-    def component_configs(self, names, agents):
-        configs = {'wise-writing': ('.wise-writing', '.academic-writing', 'academic_writing_path'),
-                   'index-wise': ('.index-wise', '.index-template', 'index_template_path'),
-                   'spict-wise': ('.spict-wise', '.spict-template', 'spict_template_path'),
-                   'gadget-wise': ('.gadget-wise', '.gadget-wise', 'gadget_wise_path'),
-                   'BAIT': ('.bait', '.bait', 'bait_path'),
-                   'wise-presentations': ('.wise-presentations', '.wise-presentations', 'wise_presentations_path')}
+    def config_changes(self, names, agents):
+        """Component config files (~/.<pack>/config.json) that install would write, with content."""
+        changes = []
         for name in names:
-            if name not in configs:
+            if name not in COMPONENT_CONFIGS:
                 continue
-            canonical, legacy, key = configs[name]
+            canonical, legacy, key = COMPONENT_CONFIGS[name]
             merged = {}
             for directory in dict.fromkeys([legacy, canonical]):
                 path = self.home / directory / 'config.json'
                 if path.exists():
-                    merged.update(json.loads(path.read_text()))
+                    merged.update(read_json(path))
             merged.update({key: str(self.location(name)), 'skills_synced_to': list(dict.fromkeys(merged.get('skills_synced_to', []) + ['~/' + target.relative_to(self.home).as_posix() for target in self.skill_targets(agents)]))})
+            content = json.dumps(merged, indent=2) + '\n'
             for directory in dict.fromkeys([canonical, legacy]):
                 path = self.home / directory / 'config.json'
-                content = json.dumps(merged, indent=2) + '\n'
-                if not path.exists() or path.read_text() != content:
-                    prior = fingerprint(path)
-                    backup = self.backup(path)
-                    self.state.setdefault('config_resources', []).append({'path': str(path), 'origin': 'adopted' if prior else 'created', 'previous': prior, 'backup': backup, 'installed': {'kind': 'file', 'sha256': hashlib.sha256(content.encode()).hexdigest()}, 'uninstall': 'retained component configuration'})
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text(content)
+                if not path.exists() or path.read_text(encoding='utf-8') != content:
+                    changes.append((name, path, content))
+        return changes
+
+    def component_configs(self, names, agents):
+        for _, path, content in self.config_changes(names, agents):
+            prior = fingerprint(path)
+            backup = self.backup(path)
+            self.state.setdefault('config_resources', []).append({'path': str(path), 'origin': 'adopted' if prior else 'created', 'previous': prior, 'backup': backup, 'installed': {'kind': 'file', 'sha256': hashlib.sha256(content.encode()).hexdigest()}, 'uninstall': 'retained component configuration'})
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, content)
+
+    def bait_knowledge_targets(self):
+        return [self.home / directory / 'knowledge' for directory in ['.claude', '.agents', '.codex']]
+
+    def adoptable_database(self, names):
+        bait_config = self.home / '.bait/config.json'
+        if 'BAIT' not in names or not bait_config.exists():
+            return None
+        database = read_json(bait_config).get('bes_db_path')
+        if database and not any(d['path'] == database for d in self.state['databases']):
+            return database
+        return None
 
     def set_consent(self, allowed):
         self.state['consent']['r_packages'] = allowed
         self.state['consent']['recorded_at'] = stamp()
         self.save()
 
-    def update(self, apply=False):
+    def incoming(self, path, upstream):
+        """Commits and hook/skill files an update would bring in, for the user to review first."""
+        commits = git(path, 'log', '--oneline', '--no-decorate', f'HEAD..{upstream}')
+        files = git(path, 'diff', '--name-only', f'HEAD...{upstream}')
+        sensitive = [f for f in files.splitlines() if f.startswith(('.githooks/', 'scripts/')) or '/SKILL.md' in f or f.startswith('skills/')]
+        return {'commits': commits.splitlines(), 'hook_skill_script_changes': sensitive}
+
+    def update(self, apply=False, fetch=False):
+        """Preview (default), preview with --fetch to list incoming commits, or apply."""
+        if not self.state.get('enabled', True):
+            # After uninstall, components and agent profiles stay in the audit registry; an
+            # update must not quietly re-register them. Install again to re-enable.
+            return [{'status': 'disabled', 'note': 'Fiskwise is uninstalled; run install to register it again. Nothing changed.'}]
         results = []
+        # Components no longer in packages.json (renamed, retired, planned again) are reported,
+        # not allowed to abort the whole update.
+        unknown = {name for name in self.state['components']
+                   if name != 'fiskwise' and (name not in self.inventory
+                                              or self.inventory[name].get('kind') != 'knowledge'
+                                              or self.inventory[name].get('status') != 'available')}
+        for name in sorted(unknown):
+            results.append({'component': name, 'status': 'unknown-component-skipped',
+                            'note': 'Not an available pack in packages.json; checkout and registrations left unchanged.'})
         # An internal component whose checkout is absent is skipped silently.
         absent = {name for name, p in self.state['components'].items()
                   if self.internal(name) and not Path(p['path']).exists()}
-        for name in self.ordered(installed=True):
+        known = [n for n in self.state['components'] if n not in unknown and n != 'fiskwise']
+        for name in self.ordered(include=known):
             if name not in self.state['components'] or name in absent:
                 continue
             p = self.state['components'][name]
@@ -446,27 +546,32 @@ data and keep raw data local. Package-install consent is recorded in
             if p.get('pinned') or branch.returncode != 0:
                 item['status'] = 'pinned-preserved'
                 continue
-            if not apply:
-                item['status'] = 'eligible; remote check runs with --apply'
+            if not apply and not fetch:
+                item['status'] = 'eligible; run the preview with --fetch to list incoming commits'
                 continue
             try:
                 # Refresh the configured upstream, preserving the current branch/ref.
-                git(path, 'fetch', '--quiet')
+                git(path, 'fetch', '--quiet', timeout=GIT_TIMEOUT)
                 upstream = git(path, 'rev-parse', '--abbrev-ref', '@{upstream}')
                 ahead, behind = map(int, git(path, 'rev-list', '--left-right', '--count', f'HEAD...{upstream}').split())
                 if ahead:
                     item['status'] = 'ahead-or-diverged-preserved'
                     continue
                 if behind:
+                    item.update(self.incoming(path, upstream))
+                if not apply:
+                    item['status'] = f'{behind} incoming commit(s); review before --apply' if behind else 'current'
+                    continue
+                if behind:
                     git(path, 'merge', '--ff-only', upstream)
                 item['status'] = 'updated' if behind else 'current'
                 p.update(pack_version(path))
                 p['version_hook'] = enable_hook(path, apply=True)
-            except subprocess.CalledProcessError:
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 item['status'] = 'remote-check-unavailable'
         if apply:
             # Reconcile desired skills, including skills introduced since installation.
-            owners = list(self.state['components'])
+            owners = [n for n in self.state['components'] if n not in unknown]
             sources = self.sources(owners)
             parents = {parent: self.state['agents'][agent].get('prefer_copy', False)
                        for agent in self.state.get('agents', {}) if agent in PROFILES
@@ -491,7 +596,7 @@ data and keep raw data local. Package-install consent is recorded in
                     except ValueError as error:
                         results.append({'status': 'modified-registration-preserved', 'detail': str(error)})
             for reg in list(self.state['registrations']):
-                if reg['kind'] != 'skill' or reg['path'] in desired or reg['owner'] in absent:
+                if reg['kind'] != 'skill' or reg['path'] in desired or reg['owner'] in absent | unknown:
                     continue
                 target = Path(reg['path'])
                 # Legacy BAIT auxiliary copies must refresh too. Keep retired skills
@@ -530,7 +635,7 @@ data and keep raw data local. Package-install consent is recorded in
             if not allowed:
                 preserved.append({'path': str(path), 'reason': 'outside registered agent roots'})
                 continue
-            current = digest(block(path.read_text())) if reg['kind'] == 'block' and path.exists() else fingerprint(path)
+            current = digest(block(path.read_text(encoding='utf-8'))) if reg['kind'] == 'block' and path.exists() else fingerprint(path)
             if current != reg['installed']:
                 preserved.append({'path': str(path), 'reason': 'modified or missing'})
             elif reg['origin'] == 'adopted' and not include_adopted:
@@ -548,7 +653,7 @@ data and keep raw data local. Package-install consent is recorded in
         for reg in plan['remove']:
             path = Path(reg['path'])
             if reg['kind'] == 'block':
-                path.write_text(replace_block(path.read_text(), reg['previous']))
+                path.write_text(replace_block(path.read_text(encoding='utf-8'), reg['previous']), encoding='utf-8')
             else:
                 self.backup(path)
                 if path.is_symlink() or path.is_file():
@@ -639,6 +744,9 @@ data and keep raw data local. Package-install consent is recorded in
         elif sys.platform == 'darwin':
             destination = self.home / '.Trash'
             destination.mkdir(exist_ok=True)
+            if destination.stat().st_dev != path.stat().st_dev:
+                # os.replace cannot move across filesystems, and a copy would not be a recoverable move.
+                raise ValueError('The database is on another volume than ~/.Trash; offer an explicitly selected quarantine folder on the same volume.')
         elif os.name == 'nt':
             code = 'Add-Type -AssemblyName Microsoft.VisualBasic;[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:FISKWISE_DB_TARGET,"OnlyErrorDialogs","SendToRecycleBin")'
             subprocess.run(['powershell', '-NoProfile', '-Command', code], env=dict(os.environ, FISKWISE_DB_TARGET=str(path)), check=True)

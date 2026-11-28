@@ -10,8 +10,14 @@ This policy applies to every maintained Fiskwise knowledge pack and R package. T
 - Knowledge packs store `version: x.y.z` and `date: YYYY-MM-DD` in root `VERSION`.
   R packages use root `DESCRIPTION`: `Version: x.y.z` and `Date: YYYY-MM-DD`.
   DESCRIPTION is authoritative if both files exist. Do not add VERSION to an R package.
-- Merge/rebase replay retains existing stamps, as agreed in the ecosystem migration;
-  it does not increment versions a second time while combining/replaying old work.
+- Merge, rebase and cherry-pick replay retain existing stamps, as agreed in the ecosystem
+  migration; they do not increment versions a second time while combining/replaying old work.
+- `git commit --amend` measures the bump from the amended commit's parent, so amending a
+  bumped commit keeps its version. The hook reads `--amend` from the parent git command
+  line; set `FISKWISE_AMEND=1` if a wrapper hides it.
+- A revert is an ordinary new commit and bumps from HEAD. A clean `git revert` commits
+  without running the pre-commit hook, so revert with `git revert --no-commit <commit>`
+  and then `git commit`.
 - Do not create Git tags, GitHub releases, or CRAN submissions automatically.
 
 ## Before a commit
@@ -82,5 +88,5 @@ this policy does not create commits or metadata in their placeholders.
 Tests use temporary Git repositories, synthetic DESCRIPTION files, and isolated homes.
 They cover ordinary, explicitly requested minor/major, first and retried commits; date
 stamping; LF/CRLF and other DCF fields; unstaged metadata/README preservation; merge/rebase
-replay; and safe synchronization alongside custom hooks. No R package installation,
+and cherry-pick replay; amend and revert; and safe synchronization alongside custom hooks. No R package installation,
 scientific model run, or real database is required for these checks.

@@ -15,6 +15,8 @@ Rscript scripts/manage_r_packages.R
 
 Install reuses canonical/legacy pack configs and sibling checkouts or clones missing core packs. It registers wise-writing and Fiskwise, using links with a copy fallback. `--agent` selects a documented [agent discovery profile](AGENT-SUPPORT.md); without it the helper detects configured coding agents. Shared targets are registered once; BAIT knowledge aliases remain compatible across all three historical roots. `--include BAIT`, `--include index-wise`, `--include spict-wise`, or `--include gadget-wise` registers optional packs with their dependencies. `--adopt-existing` explicitly brings all available local public packs under coordination. `--no-clone` is useful offline. Never use it to claim an existing database was created by Fiskwise.
 
+The install preview lists every write that `--apply` makes: clones, skill and BAIT `knowledge` registrations, routing blocks, component configs (`~/.<pack>/config.json`), version-hook changes (`git config core.hooksPath .githooks`, only for a hook byte-identical to a known canonical release) and adoption of an existing BAIT database. A registration or block that the user has modified is preserved and reported in `history[].preserved`; it does not abort the rest of install or repair. Clones and fetches run without credential prompts (`GIT_TERMINAL_PROMPT=0`) and time out after 10 minutes. On Windows, call the helpers with `py -3` when `python3` is not on the path.
+
 ## Component visibility
 
 A `packages.json` entry may set `visibility`: `public` (the default when absent) or `internal`. An internal component lives in a restricted repository, such as IMR GitLab, and is opt-in: install never selects it by default or through `--adopt-existing`; only an explicit user request, passed as `--include NAME`, does. Before cloning, the helper runs `git ls-remote` on its repository without prompting for credentials. Without access it reports `NAME is IMR-internal and requires IMR GitLab access`, skips the component (and anything depending on it) and continues the rest of the install without error. Update skips an installed internal component whose checkout is absent without reporting it. The website shows an internal component only as a minimal "IMR internal" card with one link to its repository; installation and usage instructions live in that repository's README. Never put internal details (server or host names, accounts, project numbers, paths) in this public repository.
@@ -28,9 +30,11 @@ On systems without Python, an agent can use native filesystem tools: clone/reuse
 - `components`: path, created/adopted origin, version/date/revision, optional `pinned` flag.
 - `registrations`: exact path, owner, kind, created/adopted origin, prior fingerprint and backup, source, installed fingerprint. Links are fingerprinted by their target; copies by file contents.
 - `consent.r_packages`: null/false/true, with time recorded. `consent allow` requires explicit user permission; `consent revoke` withdraws it.
-- `config_resources` and `hook_config`: component configuration backups/previous state. These are retained on uninstall so standalone packs remain usable.
+- `config_resources` and `components.*.version_hook`: component configuration backups/previous state and the last version-hook status. These are retained on uninstall so standalone packs remain usable.
 - `databases`: existing/adopted or token-based newly created provenance. Unknown provenance is never removal permission.
 - `history`: installation/update/removal audit trail. No raw research data or credentials.
+
+The registry is written atomically as UTF-8 through a private (0600) temporary file. `status` prints a summary; `status --full` prints the whole registry. `manage_r_packages.R` replaces only the `r_packages` key of the current registry, so a concurrent lifecycle change is kept. It installs GitHub packages at the revision it resolved and verified, and follows `Remotes:` only to GitHub owners that the registry itself declares; any other remote blocks automatic changes until the user reviews and installs it.
 
 All CLI previews are read-only. Package checks are read-only by default. System tools always require their own approval. R installs/updates require saved consent plus an explicit apply, honor disabling controls and project libraries/pins, and use only a writable existing library: the first writable `R_LIBS_USER` entry, else the first writable `.libPaths()` entry. No library directory is ever created. Quarto CLI is distinct from the R package `quarto`.
 
@@ -38,8 +42,11 @@ All CLI previews are read-only. Package checks are read-only by default. System 
 
 ```sh
 python3 scripts/fiskwise.py update
+python3 scripts/fiskwise.py update --fetch
 python3 scripts/fiskwise.py update --apply
 ```
+
+`update --fetch` fetches remotes without changing any checkout and lists, per component, the incoming commits and the changed hook, script and skill files. Show these to the user before `--apply`: a fast-forward brings in code that agents and the version hook will run. After `uninstall`, `update` does nothing and reports `disabled`; run install to register Fiskwise again. A recorded component that is no longer an available pack in `packages.json` is reported as `unknown-component-skipped` and left as it is.
 
 Only registered installed components are updated in dependency order. Local modifications, detached/pinned states, ahead/divergent branches and unavailable remotes are preserved/reported. The current upstream and branch remain selected. Pack-specific post-install/setup is performed through its update skill in managed mode. Check shared runtime dependencies once. Database refresh is never part of software update.
 

@@ -61,7 +61,8 @@ the setting only when the user asks.
    private **Security → Report a vulnerability** form; possible exposure of restricted
    data follows the institute procedure and BAIT's `biotic-privacy`. Stop the public route.
 3. **Write** the draft to a local file outside any research project, following
-   `issue-template.md` next to this skill: component and version
+   `issue-template.md` next to this skill. Its first line is `Title: <summary>`, so the
+   title is scanned and approved with the body. Then: component and version
    (from its `VERSION` or DESCRIPTION), skill, expected, observed, a minimal reproduction
    with **synthetic or open data only**, and the suggested fix.
 4. **Classify.** If the project is restricted or sensitive under `biotic-privacy`, keep
@@ -80,8 +81,18 @@ that text. With `draft-only`, stop here and give them the file path.
 
 - Check duplicates first: `gh issue list --repo <owner/name> --search "<keywords>" --state all`.
   If one exists, offer a comment on it instead.
-- Issue: `gh issue create --repo <owner/name> --title "<summary>" --body-file <draft> --label agent-reported`
-  (drop `--label` if the repository lacks it).
+- Issue: take the title and body from the approved, scanned draft; never retype the title
+  into the command line. Run these as written (single-quoted path, the title passed as one
+  quoted argument, so nothing in it is interpreted by the shell):
+
+  ```bash
+  draft='<draft>'
+  title=$(sed -n '1s/^Title: //p' "$draft")
+  tail -n +2 "$draft" > "$draft.body"
+  gh issue create --repo <owner/name> --title "$title" --body-file "$draft.body" --label agent-reported
+  ```
+
+  Drop `--label` if the repository lacks it.
 - Without `gh` or a GitHub login, open `<repo>/issues/new` for the user and give them the
   draft file to paste. Never put the body, or anything from it, in a URL.
 - Use the user's own `gh` login. Never ask for, read, or enter tokens.

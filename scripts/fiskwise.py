@@ -15,6 +15,9 @@ def main(argv=None):
     for command in ['install', 'update', 'uninstall']:
         p = sub.add_parser(command)
         p.add_argument('--apply', action='store_true')
+        if command == 'update':
+            p.add_argument('--fetch', action='store_true',
+                           help='Fetch remotes and list incoming commits without changing checkouts')
         if command == 'install':
             p.add_argument('--include', action='append', default=[])
             p.add_argument('--agent', action='append', choices=list(PROFILES) + list(ALIASES))
@@ -24,7 +27,8 @@ def main(argv=None):
         if command == 'uninstall':
             p.add_argument('--confirm', help='Exact digest from the user-approved current preview')
             p.add_argument('--include-adopted', action='store_true', help='Detach adopted entries, restoring their previous registrations')
-    sub.add_parser('status')
+    p = sub.add_parser('status')
+    p.add_argument('--full', action='store_true', help='Print the whole registry, including history')
     p = sub.add_parser('consent')
     p.add_argument('choice', choices=['allow', 'revoke'])
     p = sub.add_parser('database-begin')
@@ -43,11 +47,21 @@ def main(argv=None):
     if args.command == 'install':
         result = manager.install(args.include, args.agent, args.adopt_existing, not args.no_clone, args.copy) if args.apply else manager.install_plan(args.include, args.agent, args.adopt_existing)
     elif args.command == 'update':
-        result = manager.update(args.apply)
+        result = manager.update(args.apply, args.fetch)
     elif args.command == 'uninstall':
         result = manager.uninstall(args.confirm, args.include_adopted) if args.apply else manager.removal_plan(args.include_adopted)
     elif args.command == 'status':
-        result = manager.state
+        state = manager.state
+        result = state if args.full else {
+            'enabled': state.get('enabled', True),
+            'components': {name: {k: c.get(k) for k in ('path', 'version', 'revision', 'version_hook')}
+                           for name, c in state['components'].items()},
+            'agents': sorted(state.get('agents', {})),
+            'registrations': len(state['registrations']),
+            'consent': state['consent'],
+            'databases': [{k: d.get(k) for k in ('path', 'origin', 'state')} for d in state['databases']],
+            'registry': str(manager.state_file),
+        }
     elif args.command == 'consent':
         manager.set_consent(args.choice == 'allow')
         result = manager.state['consent']

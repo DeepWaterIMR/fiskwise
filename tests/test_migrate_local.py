@@ -36,6 +36,8 @@ class LocalMigrationTest(unittest.TestCase):
             (unrelated / 'SKILL.md').write_text('untouched')
             (home / '.claude').mkdir()
             (home / '.claude/CLAUDE.md').write_text('Original user instructions\n')
+            (home / '.codex/knowledge').mkdir()  # the user's own folder, not BAIT's
+            (home / '.codex/knowledge/notes.md').write_text('my own notes')
             (home / '.codex/config.toml').write_text(f'[projects."{workspace / "academic-writing"}"]\ntrust_level = "trusted"\n')
             dry = mod.Migration(workspace, home, backup, False)
             self.assertTrue(dry.run())
@@ -55,7 +57,9 @@ class LocalMigrationTest(unittest.TestCase):
             self.assertTrue((home / '.claude/knowledge').is_dir())
             self.assertTrue((home / '.agents/knowledge').is_dir())
             self.assertIn('Original user instructions', (home / '.claude/CLAUDE.md').read_text())
-            self.assertEqual(mod.Migration(workspace, home, root / 'backup2', True).run(), [])
+            self.assertEqual(mod.Migration(workspace, home, root / 'backup2', True).run(),
+                             ['Preserve unmanaged ' + str(home / '.codex/knowledge')])
+            self.assertEqual((home / '.codex/knowledge/notes.md').read_text(), 'my own notes')
 
     def test_refuses_redirected_agent_directory_before_any_change(self):
         with tempfile.TemporaryDirectory() as temp:

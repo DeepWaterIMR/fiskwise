@@ -44,6 +44,16 @@ class FeedbackScanTest(unittest.TestCase):
         self.assertIn("internal-host", rules("db at server01.imr.no"))
         self.assertIn("ip-address", rules("connect 10.1.2.3"))
         self.assertNotIn("ip-address", rules("localhost 127.0.0.1"))
+        self.assertNotIn("ip-address", rules("ggFishPlots 0.4.13.9000 and version 1.2.3.4"))
+        self.assertNotIn("ip-address", rules("built with v2.10.1.3"))
+        self.assertIn("ipv6-address", rules("server fe80::1ff:fe23:4567:890a"))
+        self.assertIn("ipv6-address", rules("listen on 2001:db8::1"))
+        self.assertNotIn("ipv6-address", rules("dplyr::filter() at 12:30:45"))
+
+    def test_bearer_and_jwt_tokens(self):
+        self.assertIn("credential", rules("Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345"))
+        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM"
+        self.assertIn("credential", rules("token " + jwt))
 
     def test_coordinates(self):
         self.assertIn("coordinates", rules("station at 70.12345, 19.98765"))

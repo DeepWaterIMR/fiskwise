@@ -221,20 +221,33 @@ description_github_remotes <- function(description) {
   result
 }
 
+# GitHub owners of the packages the registry declares. Remotes and installed GitHub
+# dependencies from other owners are never installed or updated automatically.
+github_owners <- function(packages) {
+  sources <- vapply(packages, function(pkg) as.character(pkg$source %||% "CRAN"), character(1L))
+  sources <- sources[grepl("^[^/]+/[^/]+$", sources)]
+  unique(tolower(sub("/.*$", "", sources)))
+}
+
 expand_github_packages <- function(packages, cran_index, sha_lookup = github_sha,
                                    description_lookup = read_github_description,
                                    installed_lookup = installed_package,
                                    installed_description_lookup = installed_description,
-                                   base_packages = rownames(utils::installed.packages(priority = c("base", "recommended")))) {
+                                   base_packages = rownames(utils::installed.packages(priority = c("base", "recommended"))),
+                                   trusted_owners = github_owners(packages)) {
   entries <- packages
   seen <- names(entries)
   pending <- Filter(function(pkg) !identical(pkg$source %||% "CRAN", "CRAN") && !identical(pkg$source, "@CRAN@"), entries)
   unknown <- character()
+  trusted <- function(source) tolower(sub("/.*$", "", source)) %in% trusted_owners
   while (length(pending)) {
     pkg <- pending[[1L]]
     pending <- pending[-1L]
     ref <- pkg$ref %||% "default"
     installed <- installed_lookup(pkg$name)
+    # A preserve-installed package that is not installed has no revision to check. It is
+    # reported as "missing; no ref selected" and must not block every other install.
+    if (identical(ref, "preserve-installed") && is.null(installed)) next
     checked_sha <- if (identical(ref, "preserve-installed")) {
       if (is.null(installed)) NA_character_ else as.character(installed$remote_sha %||% NA_character_)
     } else sha_lookup(pkg$source, if (identical(ref, "default")) "HEAD" else ref)
@@ -261,6 +274,12 @@ expand_github_packages <- function(packages, cran_index, sha_lookup = github_sha
       if (dependency %in% base_packages || dependency %in% seen) next
       if (!is.null(remotes[[dependency]])) {
         entry <- remotes[[dependency]]
+        if (!trusted(entry$source)) {
+          unknown <- c(unknown, paste0(pkg$name, " declares Remotes ", entry$source,
+                                       " outside the Fiskwise registry owners; install it yourself after review"))
+          seen <- c(seen, dependency)
+          next
+        }
         entry$component <- paste0(pkg$name, " dependency")
         entries[[dependency]] <- entry
         seen <- c(seen, dependency)
@@ -278,8 +297,10 @@ expand_github_packages <- function(packages, cran_index, sha_lookup = github_sha
         remote_owner <- dependency_installed$remote_username %||% ""
         remote_repo <- dependency_installed$remote_repo %||% ""
         if (nzchar(remote_owner) && nzchar(remote_repo)) {
-          entry <- list(name = dependency, source = paste(remote_owner, remote_repo, sep = "/"),
-                        ref = dependency_installed$remote_ref %||% "preserve-installed", component = paste0(pkg$name, " dependency"))
+          source <- paste(remote_owner, remote_repo, sep = "/")
+          # Keep a user-installed package from another owner exactly as it is.
+          ref <- if (trusted(source)) dependency_installed$remote_ref %||% "preserve-installed" else "preserve-installed"
+          entry <- list(name = dependency, source = source, ref = ref, component = paste0(pkg$name, " dependency"))
           entries[[dependency]] <- entry
           seen <- c(seen, dependency)
           pending[[length(pending) + 1L]] <- entry
@@ -354,8 +375,14 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   script_arg <- grep("^--file=", commandArgs(), value = TRUE)
   script_path <- gsub("~+~", " ", sub("^--file=", "", script_arg[[1L]]), fixed = TRUE)
   root <- normalizePath(file.path(dirname(script_path), ".."), mustWork = TRUE)
-  inventory_file <- Sys.getenv("FISKWise_INVENTORY", unset = file.path(root, "packages.json"))
-  registry_file <- path.expand(Sys.getenv("FISKWise_REGISTRY", unset = "~/.fiskwise/config.json"))
+  # FISKWISE_* are the documented names; FISKWise_* are accepted for older scripts and tests.
+  env_path <- function(name, default) {
+    value <- Sys.getenv(name, unset = "")
+    if (!nzchar(value)) value <- Sys.getenv(sub("^FISKWISE", "FISKWise", name), unset = default)
+    value
+  }
+  inventory_file <- env_path("FISKWISE_INVENTORY", file.path(root, "packages.json"))
+  registry_file <- path.expand(env_path("FISKWISE_REGISTRY", "~/.fiskwise/config.json"))
   if (!requireNamespace("jsonlite", quietly = TRUE)) stop("The check requires 'jsonlite' to read Fiskwise inventory and consent.", call. = FALSE)
   inventory <- jsonlite::fromJSON(inventory_file, simplifyVector = FALSE)
   registry <- if (file.exists(registry_file)) jsonlite::fromJSON(registry_file, simplifyVector = FALSE) else list()
@@ -378,7 +405,11 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   repos <- cran_repo_options()
   cran_index <- tryCatch(utils::available.packages(repos = repos), error = function(e) matrix(character(), nrow = 0L, ncol = 0L))
   sha_lookup <- memoize_github_sha()
-  dependency_result <- expand_github_packages(packages, cran_index, sha_lookup = sha_lookup)
+  all_declared <- unlist(lapply(inventory, function(p) c(p$r_packages %||% list(),
+                                                       if (!is.null(p$r_package)) list(p$r_package))),
+                         recursive = FALSE)
+  dependency_result <- expand_github_packages(packages, cran_index, sha_lookup = sha_lookup,
+                                              trusted_owners = github_owners(all_declared))
   packages <- dependency_result$packages
   packages <- expand_cran_packages(packages, cran_index)
   packages <- packages[setdiff(names(packages), pins)]
@@ -436,19 +467,30 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
     }
   }
   if (apply_allowed) {
-    registry$r_packages <- registry$r_packages %||% list()
+    records <- registry$r_packages %||% setNames(list(), character())
     for (pkg in packages) {
       if (pkg$name %in% preserved) next
       installed <- installed_package(pkg$name)
       if (is.null(installed)) next
-      registry$r_packages[[pkg$name]] <- c(installed, list(source = pkg$source, requested_ref = pkg$ref %||% "default",
+      records[[pkg$name]] <- c(installed, list(source = pkg$source, requested_ref = pkg$ref %||% "default",
         checked_at = format(Sys.time(), tz = "UTC", usetz = TRUE)))
     }
-    temporary <- paste0(registry_file, ".packages.tmp")
-    jsonlite::write_json(registry, temporary, auto_unbox = TRUE, pretty = TRUE, null = "null")
-    if (!file.rename(temporary, registry_file)) stop("Could not save package report to registry.", call. = FALSE)
-    if (.Platform$OS.type != "windows") Sys.chmod(registry_file, mode = "0600")
+    save_package_records(registry_file, records)
   }
+}
+
+# Merge the package records into the registry as it is now. Installs can take long, and the
+# lifecycle helper may have changed other keys meanwhile, so only `r_packages` is replaced.
+save_package_records <- function(registry_file, records) {
+  current <- jsonlite::fromJSON(registry_file, simplifyVector = FALSE)
+  current$r_packages <- records
+  temporary <- paste0(registry_file, ".packages.tmp")
+  old_umask <- Sys.umask("077")
+  on.exit(Sys.umask(old_umask), add = TRUE)
+  jsonlite::write_json(current, temporary, auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA)
+  if (!file.rename(temporary, registry_file)) stop("Could not save package report to registry.", call. = FALSE)
+  if (.Platform$OS.type != "windows") Sys.chmod(registry_file, mode = "0600")
+  invisible(current)
 }
 
 if (sys.nframe() == 0L) main()

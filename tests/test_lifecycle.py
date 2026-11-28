@@ -209,10 +209,10 @@ class LifecycleTest(unittest.TestCase):
         self.manager.save()
         original = lifecycle.git
 
-        def offline_git(path, *args):
+        def offline_git(path, *args, **kwargs):
             if args and args[0] == "fetch":
                 raise subprocess.CalledProcessError(128, ["git", "fetch"], stderr="offline")
-            return original(path, *args)
+            return original(path, *args, **kwargs)
 
         with patch.object(lifecycle, "git", side_effect=offline_git):
             results = self.manager.update(apply=True)
@@ -251,6 +251,80 @@ class LifecycleTest(unittest.TestCase):
                 else:
                     self.assertEqual(subprocess.check_output(["git", "-C", str(writing), "rev-parse", "HEAD"], text=True).strip(), local_head)
                     self.assertFalse((writing / "remote.txt").exists())
+
+    def test_fetch_preview_lists_incoming_commits_without_changing_checkout(self):
+        root = self.base / "preview"
+        writing, bare = root / "wise-writing", root / "origin.git"
+        self.git_repo(writing)
+        self.attach_local_bare_remote(writing, bare)
+        before = subprocess.check_output(["git", "-C", str(writing), "rev-parse", "HEAD"], text=True).strip()
+        self.advance_remote(bare, root / "contributor")
+        home = root / "home"
+        home.mkdir()
+        manager = Manager(workspace=self.workspace, home=home, root=self.source_root)
+        manager.state["components"] = {"wise-writing": {"path": str(writing)}}
+        manager.save()
+        item = next(r for r in manager.update(fetch=True) if r.get("component") == "wise-writing")
+        self.assertIn("1 incoming commit", item["status"])
+        self.assertEqual(len(item["commits"]), 1)
+        self.assertIn("remote advance", item["commits"][0])
+        self.assertEqual(subprocess.check_output(["git", "-C", str(writing), "rev-parse", "HEAD"], text=True).strip(), before)
+
+    def test_update_after_uninstall_registers_nothing(self):
+        self.manager.install(selected=["codex"], allow_clone=False)
+        plan = self.manager.removal_plan(include_adopted=True)
+        self.manager.uninstall(plan["confirmation"], include_adopted=True)
+        installed = self.home / ".agents/skills/writing-skill"
+        self.assertFalse(installed.exists())
+        results = self.new_manager().update(apply=True)
+        self.assertEqual(results[0]["status"], "disabled")
+        self.assertFalse(installed.exists() or installed.is_symlink())
+        self.new_manager().install(selected=["codex"], allow_clone=False)
+        self.assertTrue(installed.is_symlink())
+
+    def test_modified_entry_is_preserved_without_aborting_install(self):
+        self.manager.install(selected=["codex"], allow_clone=False)
+        installed = self.home / ".agents/skills/writing-skill"
+        installed.unlink()
+        installed.mkdir()
+        (installed / "SKILL.md").write_text("my edits\n")
+        manager = self.new_manager()
+        manager.install(selected=["codex"], allow_clone=False)
+        self.assertTrue(any("Modified registration preserved" in n for n in manager.notices))
+        self.assertEqual((installed / "SKILL.md").read_text(), "my edits\n")
+        self.assertIn("preserved", manager.state["history"][-1])
+
+    def test_unknown_component_is_reported_not_fatal(self):
+        self.manager.install(selected=["codex"], allow_clone=False)
+        self.manager.state["components"]["retired-pack"] = {"path": str(self.base / "retired")}
+        self.manager.save()
+        results = self.new_manager().update(apply=True)
+        self.assertIn({"component": "retired-pack", "status": "unknown-component-skipped",
+                       "note": "Not an available pack in packages.json; checkout and registrations left unchanged."}, results)
+
+    def test_install_plan_covers_configs_knowledge_links_and_hooks(self):
+        self.git_repo(self.workspace / "wise-writing")
+        plan = self.manager.install_plan(include=["BAIT"], selected=["codex"])
+        actions = {a["action"] for a in plan["actions"]}
+        self.assertTrue({"write-config", "version-hook", "register"} <= actions)
+        configs = {a["path"] for a in plan["actions"] if a["action"] == "write-config"}
+        self.assertIn(str(self.home / ".bait/config.json"), configs)
+        knowledge = [a for a in plan["actions"] if a.get("skill") == "knowledge"]
+        self.assertEqual(len(knowledge), 3)
+        self.assertFalse((self.home / ".bait").exists())  # the preview writes nothing
+
+    def test_routing_block_quotes_paths(self):
+        text = self.manager.hook_text()
+        self.assertIn("`" + str(self.source_root / "skills/fiskwise-install/SKILL.md") + "`", text)
+        self.assertIn("`" + str(self.manager.state_file) + "`", text)
+
+    def test_registry_is_private_utf8_and_leaves_no_temporary_file(self):
+        self.manager.state["note"] = "blåkveite"
+        self.manager.save()
+        self.assertEqual(json.loads(self.manager.state_file.read_text(encoding="utf-8"))["note"], "blåkveite")
+        if os.name != "nt":
+            self.assertEqual(self.manager.state_file.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in self.manager.state_dir.iterdir()], ["config.json"])
 
     def test_interrupted_link_registration_can_resume_without_clobbering_partial_copy(self):
         source = self.workspace / "wise-writing/skills/writing-skill"

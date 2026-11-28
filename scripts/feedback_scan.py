@@ -28,12 +28,12 @@ LINE_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"|\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}"
         r"|\bAKIA[0-9A-Z]{16}\b"
         r"|\bxox[abprs]-[A-Za-z0-9-]{10,}"
+        r"|\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*"
+        r"|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"  # JWT
         r"|-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("credential-assignment", re.compile(
         r"\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\b"
         r"\s*[:=]\s*['\"]?(?!<)[^\s'\"<>]{6,}", re.I)),
-    ("ip-address", re.compile(
-        r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b")),
     ("internal-host", re.compile(
         r"\b[\w-]+(?:\.[\w-]+)*\.(?:imr\.no|hi\.no|local|internal|lan|corp|intra)\b", re.I)),
     ("coordinates", re.compile(
@@ -41,6 +41,42 @@ LINE_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"|\b\d{1,3}\s*°\s*\d{1,2}(?:[.,]\d+)?\s*['′]")),
     ("tibble-print", re.compile(r"^#\s*A tibble:\s*\d", re.I)),
 ]
+
+IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+VERSION_CONTEXT = re.compile(r"(?:\bversion\b|\bv)\s*:?\s*$", re.I)
+
+
+def ipv4_hits(line: str) -> list[str]:
+    """Dotted quads that are real addresses: octets up to 255, not loopback, not a version."""
+    hits = []
+    for hit in IPV4.finditer(line):
+        octets = [int(part) for part in hit.group(0).split(".")]
+        if any(o > 255 for o in octets) or hit.group(0) == "127.0.0.1":
+            continue
+        if VERSION_CONTEXT.search(line[max(0, hit.start() - 12):hit.start()]):
+            continue
+        hits.append(hit.group(0))
+    return hits
+
+
+IPV6 = re.compile(r"(?<![\w:.])[0-9a-f:]{3,39}(?![\w:])", re.I)
+
+
+def ipv6_hits(line: str) -> list[str]:
+    """Hex groups joined by colons: either compressed (::) or with at least three colons, so
+    clock times (12:30:45) and R namespaces (dplyr::filter) do not count."""
+    hits = []
+    for hit in IPV6.finditer(line):
+        token = hit.group(0)
+        groups = [g for g in token.split(":") if g]
+        if not groups or any(len(g) > 4 for g in groups) or ":::" in token:
+            continue
+        if ("::" in token and len(groups) >= 1 and token != "::") or token.count(":") >= 3:
+            if all(g.isdigit() for g in groups) and "::" not in token:
+                continue  # all-decimal groups such as 1:2:3:4 are ranges, not addresses
+            hits.append(token)
+    return hits
+
 
 EMAIL = re.compile(r"\b[\w.+-]+@([\w-]+(?:\.[\w-]+)+)\b")
 TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
@@ -83,6 +119,10 @@ def scan_text(text: str, path: str = "<draft>") -> list[Finding]:
         for rule, pattern in LINE_RULES:
             for hit in pattern.finditer(line):
                 findings.append(Finding(path, number, rule, mask(hit.group(0))))
+        for hit in ipv4_hits(line):
+            findings.append(Finding(path, number, "ip-address", mask(hit)))
+        for hit in ipv6_hits(line):
+            findings.append(Finding(path, number, "ipv6-address", mask(hit)))
         for hit in EMAIL.finditer(line):
             domain = hit.group(1).lower()
             if not any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS):

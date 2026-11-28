@@ -1,3 +1,4 @@
+Title: <one-line summary: component, skill, what is wrong>
 <!-- Agent-drafted Fiskwise report. Approved by the user before submission. -->
 
 **Kind:** defect | instruction | correction | new-recipe | broken-step

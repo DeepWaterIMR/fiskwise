@@ -139,9 +139,21 @@ class RPackageManagerTests(unittest.TestCase):
             'if (source == "other/ghdep") return(paste(c("Package: ghdep", "Imports: bar"), collapse="\\n")); NULL }; '
             'expanded <- expand_github_packages(list(root=list(name="root", source="owner/root", ref="default", subdir="Rpkg")), idx, '
             'sha_lookup=cached_sha, description_lookup=mock_description, installed_lookup=function(name) NULL, '
-            'installed_description_lookup=function(name) NULL, base_packages=character()); '
+            'installed_description_lookup=function(name) NULL, base_packages=character(), trusted_owners=c("owner", "other")); '
             'stopifnot(all(c("root", "bar", "ghdep") %in% names(expanded$packages))); '
             'stopifnot(!"suggested" %in% names(expanded$packages), length(expanded$unknown) == 0L); '
+            'outside <- expand_github_packages(list(root=list(name="root", source="owner/root", ref="default", subdir="Rpkg")), idx, '
+            'sha_lookup=cached_sha, description_lookup=mock_description, installed_lookup=function(name) NULL, '
+            'installed_description_lookup=function(name) NULL, base_packages=character()); '
+            'stopifnot(!"ghdep" %in% names(outside$packages), any(grepl("outside the Fiskwise registry", outside$unknown))); '
+            'absent_pin <- expand_github_packages(list(spict=list(name="spict", source="owner/spict", ref="preserve-installed")), idx, '
+            'sha_lookup=function(source, ref) stop("no lookup"), description_lookup=function(...) stop("no lookup"), '
+            'installed_lookup=function(name) NULL, installed_description_lookup=function(name) NULL, base_packages=character()); '
+            'stopifnot(length(absent_pin$unknown) == 0L); '
+            'reg <- tempfile(fileext=".json"); writeLines(\'{"enabled":true,"agents":{},"consent":{"r_packages":true}}\', reg); '
+            'save_package_records(reg, list(foo=list(version="1"))); '
+            'saved <- paste(readLines(reg), collapse=""); '
+            'stopifnot(grepl(\'"agents": {}\', saved, fixed=TRUE), grepl(\'"foo"\', saved, fixed=TRUE), grepl(\'"enabled": true\', saved, fixed=TRUE)); '
             'stopifnot(github_description_url("owner/root", "abc1234", "Rpkg") == "https://raw.githubusercontent.com/owner/root/abc1234/Rpkg/DESCRIPTION"); '
             'unknown <- expand_github_packages(list(root=list(name="root", source="owner/root", ref="default")), idx, '
             'sha_lookup=function(source, ref) NA_character_, description_lookup=function(...) NULL, '
@@ -168,7 +180,7 @@ class RPackageManagerTests(unittest.TestCase):
             registry = Path(directory) / "registry.json"
             inventory.write_text("[]")
             registry.write_text('{"components":{"fiskwise":{}}}')
-            env = dict(__import__("os").environ, FISKWise_INVENTORY=str(inventory), FISKWise_REGISTRY=str(registry))
+            env = dict(__import__("os").environ, FISKWISE_INVENTORY=str(inventory), FISKWISE_REGISTRY=str(registry))
             dry = subprocess.run([self.rscript, str(script)], capture_output=True, text=True, env=env)
             self.assertEqual(dry.returncode, 0, dry.stderr)
             self.assertIn("No managed R packages", dry.stdout)

@@ -59,6 +59,48 @@ class VersionHookTest(unittest.TestCase):
         self.assertNotIn("2000-01-01", readme)
         self.assertEqual(self.git("status", "--porcelain").stdout, "")
 
+    def version(self):
+        return (self.repo / "VERSION").read_text().splitlines()[0]
+
+    def test_amend_does_not_bump_twice(self):
+        (self.repo / "source.txt").write_text("second\n")
+        self.commit_change("ordinary")
+        self.assertEqual(self.version(), "version: 1.4.8")
+        (self.repo / "source.txt").write_text("second, fixed\n")
+        self.git("add", "source.txt")
+        result = self.git("commit", "--amend", "-m", "ordinary, amended")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.version(), "version: 1.4.8")
+        self.assertEqual(self.git("rev-list", "--count", "HEAD").stdout.strip(), "2")
+
+    def test_revert_bumps_from_head(self):
+        (self.repo / "source.txt").write_text("second\n")
+        self.commit_change("ordinary")
+        # A clean `git revert` commits without running pre-commit; the documented route is
+        # --no-commit followed by an ordinary commit.
+        self.git("revert", "--no-commit", "HEAD")
+        result = self.git("commit", "-m", "revert ordinary")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.version(), "version: 1.4.9")
+        self.assertEqual((self.repo / "source.txt").read_text(), "first\n")
+
+    def test_cherry_pick_continue_keeps_replayed_stamp(self):
+        self.git("switch", "-c", "side")
+        (self.repo / "source.txt").write_text("side\n")
+        self.commit_change("side change")  # 1.4.8 on side
+        self.git("switch", "main")
+        (self.repo / "source.txt").write_text("main\n")
+        self.commit_change("main change")  # 1.4.8 on main
+        picked = self.git("cherry-pick", "side", check=False)
+        self.assertNotEqual(picked.returncode, 0)  # conflicts in source.txt and VERSION
+        (self.repo / "source.txt").write_text("main and side\n")
+        (self.repo / "VERSION").write_text("version: 1.4.9\ndate: 2000-01-02\n")
+        self.git("add", "source.txt", "VERSION")
+        result = self.git("-c", "core.editor=true", "cherry-pick", "--continue")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.version(), "version: 1.4.9")
+        self.assertIn("2000-01-02", (self.repo / "VERSION").read_text())
+
     def test_stamping_preserves_existing_file_permissions(self):
         for name in ("VERSION", "README.md"):
             (self.repo / name).chmod(0o755)

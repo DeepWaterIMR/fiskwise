@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 
@@ -48,6 +49,25 @@ class Migration:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
 
+    @staticmethod
+    def fiskwise_copy(path, source):
+        """True when an existing entry is a link or a copy of this Fiskwise resource.
+
+        Skill folders are named after a Fiskwise skill, so one holding a SKILL.md is a
+        legacy copy (backed up before it is replaced). A knowledge folder must share most
+        file names with BAIT's knowledge folder. Anything else (a plain file, the user's own
+        folder) is not Fiskwise's to replace.
+        """
+        if path.is_symlink():
+            return True
+        if not path.is_dir():
+            return False
+        if (path / 'SKILL.md').exists():
+            return True
+        ours = {item.name for item in source.iterdir()} if source.is_dir() else set()
+        theirs = {item.name for item in path.iterdir()}
+        return bool(theirs) and len(theirs & ours) * 2 >= len(theirs)
+
     def managed_link(self, path, source, retire=False):
         self.contain(path)
         exists = path.exists() or path.is_symlink()
@@ -55,16 +75,40 @@ class Migration:
             return
         if not retire and path.is_symlink() and path.resolve() == source.resolve():
             return
+        if exists and not self.fiskwise_copy(path, source):
+            self.operations.append('Preserve unmanaged ' + str(path))
+            return
         self.operations.append(('Retire legacy copy ' if retire else 'Link ') + str(path))
-        if self.apply:
-            self.save(path)
-            if path.is_symlink() or path.is_file():
-                path.unlink()
-            elif path.is_dir():
-                shutil.rmtree(path)
-            if not retire:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.symlink_to(source, target_is_directory=True)
+        if not self.apply:
+            return
+        self.save(path)
+        if retire:
+            self.remove(path)
+            return
+        # Make the new link first, then swap it in, so a platform without symlinks (or any
+        # other failure) leaves the original entry in place.
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staged = path.with_name(f'.{path.name}.fiskwise-new')
+        self.remove(staged)
+        try:
+            staged.symlink_to(source, target_is_directory=True)
+        except OSError as error:
+            raise ValueError(f'Cannot create a symlink at {path} ({error}); the existing entry was kept.') from error
+        if exists:
+            old = path.with_name(f'.{path.name}.fiskwise-old')
+            self.remove(old)
+            os.replace(path, old)
+            os.replace(staged, path)
+            self.remove(old)
+        else:
+            os.replace(staged, path)
+
+    @staticmethod
+    def remove(path):
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
 
     def run(self):
         if self.apply:
