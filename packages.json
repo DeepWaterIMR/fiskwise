@@ -172,10 +172,6 @@
     ],
     "install_skill": "bait-install",
     "update_skill": "bait-update",
-    "forwarded_skills": [
-      "r-package-setup",
-      "quarto-reporting"
-    ],
     "r_packages": [
       {
         "name": "DBI",
@@ -193,6 +189,24 @@
       {
         "name": "RstoxData",
         "source": "StoXProject/RstoxData",
+        "ref": "default"
+      },
+      {
+        "name": "leaflet",
+        "source": "CRAN"
+      },
+      {
+        "name": "leaflet.minicharts",
+        "source": "CRAN"
+      },
+      {
+        "name": "ggOceanMaps",
+        "source": "MikkoVihtakari/ggOceanMaps",
+        "ref": "default"
+      },
+      {
+        "name": "ggFishPlots",
+        "source": "DeepWaterIMR/ggFishPlots",
         "ref": "default"
       }
     ],
@@ -254,6 +268,24 @@
         "name": "sdmTMBexperiments",
         "source": "DeepWaterIMR/sdmTMBexperiments",
         "ref": "default"
+      },
+      {
+        "name": "DBI",
+        "source": "CRAN"
+      },
+      {
+        "name": "duckdb",
+        "source": "CRAN"
+      },
+      {
+        "name": "ggOceanMaps",
+        "source": "MikkoVihtakari/ggOceanMaps",
+        "ref": "default"
+      },
+      {
+        "name": "ggFishPlots",
+        "source": "DeepWaterIMR/ggFishPlots",
+        "ref": "default"
       }
     ],
     "lifecycle": {
@@ -303,6 +335,14 @@
         "source": "DTUAqua/spict",
         "subdir": "spict",
         "ref": "preserve-installed"
+      },
+      {
+        "name": "officer",
+        "source": "CRAN"
+      },
+      {
+        "name": "icesAdvice",
+        "source": "CRAN"
       }
     ],
     "lifecycle": {
@@ -375,7 +415,8 @@
       },
       {
         "name": "ggFishPlots",
-        "source": "CRAN"
+        "source": "DeepWaterIMR/ggFishPlots",
+        "ref": "default"
       }
     ],
     "role": "methods",
@@ -470,7 +511,9 @@
     "owner": "DeepWaterIMR",
     "license": "https://github.com/DeepWaterIMR/RstoxUtils/blob/master/LICENSE",
     "core": false,
-    "dependencies": ["BAIT"],
+    "dependencies": [
+      "BAIT"
+    ],
     "r_package": {
       "name": "RstoxUtils",
       "source": "DeepWaterIMR/RstoxUtils",
