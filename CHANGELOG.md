@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — 2026-11-30
+
+- fiskwise-workflow routes a PowerPoint request to wise-presentations' new "PowerPoint" section (Quarto's native `pptx` format), with the same route when the pack is not installed.
+- Registry: RstoxUtils pinned to 0.6.1 (works without attaching; ERS depth fix).
+
 ## 0.3.1 — 2026-11-30
 
 - GitHub R packages in `packages.json` are pinned to reviewed commit SHAs; `update` moves its own installs to the pin and keeps a ref the user chose. The install consent text says so.

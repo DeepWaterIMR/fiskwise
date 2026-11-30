@@ -26,8 +26,11 @@ Always read wise-writing's `r-code-style` before creating or editing R code. Use
 | Survey index for an assessment | BAIT (or own data) → index-wise → assessment-index hand-off → spict-wise or gadget-wise |
 | Assessment chapter and advice | spict-wise or gadget-wise → wise-writing (`academic-assessment-report`, `academic-advice-sheet`) → wise-presentations |
 | Biotic analysis report | BAIT → wise-writing (`academic-data-report`) → wise-presentations |
+| PowerPoint (.pptx) deck | wise-presentations' `make-presentation`, section "PowerPoint" |
 
 Settle each hand-off (files, units, provenance) before starting the next pack.
+
+wise-presentations delivers HTML slides and builds a requested .pptx as a separate plain deck with Quarto's native `pptx` format, which needs only R and Quarto. If the pack is not installed, offer to install it through `fiskwise-install`. If the user declines, follow the same route without it: `format: pptx` with the report's own figure files, officer and mschart only for editable native charts, and tell the user whether the slides could be checked visually.
 
 ## Project memory
 
