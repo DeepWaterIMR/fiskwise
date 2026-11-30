@@ -184,12 +184,12 @@
       {
         "name": "BioticExplorerServer",
         "source": "DeepWaterIMR/BioticExplorerServer",
-        "ref": "default"
+        "ref": "2668189b36461c85cfe5f8ca50bc7afd95dcc7ab"
       },
       {
         "name": "RstoxData",
         "source": "StoXProject/RstoxData",
-        "ref": "default"
+        "ref": "96ef74eec1625c7b4ed294e2a29ec7f2dbf81e19"
       },
       {
         "name": "leaflet",
@@ -202,12 +202,12 @@
       {
         "name": "ggOceanMaps",
         "source": "MikkoVihtakari/ggOceanMaps",
-        "ref": "default"
+        "ref": "8ac0bb3b643fe25cf3e5bb585b8e202b975bba0e"
       },
       {
         "name": "ggFishPlots",
         "source": "DeepWaterIMR/ggFishPlots",
-        "ref": "default"
+        "ref": "b925826c381cad8375ff30a5da35780ea05de34b"
       }
     ],
     "lifecycle": {
@@ -262,12 +262,12 @@
       {
         "name": "sdmTMB",
         "source": "sdmTMB/sdmTMB",
-        "ref": "default"
+        "ref": "13c6cd3e58479bb8e42079cd782c6f73a22adb63"
       },
       {
         "name": "sdmTMBexperiments",
         "source": "DeepWaterIMR/sdmTMBexperiments",
-        "ref": "default"
+        "ref": "f21034e66263493a2ca0ed35b68972d1ac35aae3"
       },
       {
         "name": "DBI",
@@ -280,12 +280,12 @@
       {
         "name": "ggOceanMaps",
         "source": "MikkoVihtakari/ggOceanMaps",
-        "ref": "default"
+        "ref": "8ac0bb3b643fe25cf3e5bb585b8e202b975bba0e"
       },
       {
         "name": "ggFishPlots",
         "source": "DeepWaterIMR/ggFishPlots",
-        "ref": "default"
+        "ref": "b925826c381cad8375ff30a5da35780ea05de34b"
       }
     ],
     "lifecycle": {
@@ -392,22 +392,22 @@
       {
         "name": "gadget3",
         "source": "gadget-framework/gadget3",
-        "ref": "default"
+        "ref": "bae50a63e54b9fa2825c4a1f2b3a1be53cf94a96"
       },
       {
         "name": "gadgetutils",
         "source": "gadget-framework/gadgetutils",
-        "ref": "default"
+        "ref": "3667a2167adecb475bff88a1aaa3bd42e35fdb55"
       },
       {
         "name": "gadgetplots",
         "source": "gadget-framework/gadgetplots",
-        "ref": "default"
+        "ref": "dd58d7f0bb7cb0e8014ad183caead5290df66a59"
       },
       {
         "name": "g3experiments",
         "source": "gadget-framework/g3experiments",
-        "ref": "default"
+        "ref": "0f796b6eb3711a2ef57046ac5319fa573ca17a25"
       },
       {
         "name": "pbapply",
@@ -416,7 +416,7 @@
       {
         "name": "ggFishPlots",
         "source": "DeepWaterIMR/ggFishPlots",
-        "ref": "default"
+        "ref": "b925826c381cad8375ff30a5da35780ea05de34b"
       }
     ],
     "role": "methods",
@@ -469,7 +469,7 @@
     "r_package": {
       "name": "ggOceanMaps",
       "source": "MikkoVihtakari/ggOceanMaps",
-      "ref": "default"
+      "ref": "8ac0bb3b643fe25cf3e5bb585b8e202b975bba0e"
     },
     "lifecycle": {
       "availability": "available",
@@ -492,7 +492,7 @@
     "r_package": {
       "name": "ggFishPlots",
       "source": "DeepWaterIMR/ggFishPlots",
-      "ref": "default"
+      "ref": "b925826c381cad8375ff30a5da35780ea05de34b"
     },
     "lifecycle": {
       "availability": "available",
@@ -517,7 +517,7 @@
     "r_package": {
       "name": "RstoxUtils",
       "source": "DeepWaterIMR/RstoxUtils",
-      "ref": "default"
+      "ref": "f2937c2a981828aa37fbb1ada814c27c0faef5cf"
     },
     "lifecycle": {
       "availability": "available",

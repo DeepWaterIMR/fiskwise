@@ -1,7 +1,8 @@
 #!/usr/bin/env Rscript
 # Usage: Rscript scripts/manage_r_packages.R [--component NAME] [--apply]
 # Default is check-only. Applying changes requires --apply and saved consent in
-# ~/.fiskwise/config.json; R_AW_INSTALL_MISSING=false and renv always block it.
+# ~/.fiskwise/config.json; FISKWISE_INSTALL_MISSING=false (legacy R_AW_INSTALL_MISSING=false)
+# and renv always block it.
 
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
@@ -107,8 +108,13 @@ existing_user_library <- function(value = Sys.getenv("R_LIBS_USER", unset = ""),
   if (length(candidates)) candidates[[1L]] else ""
 }
 
-installation_permitted <- function(apply, consent, env_value, in_renv, user_lib, dependencies_known = TRUE) {
-  isTRUE(apply) && !identical(tolower(env_value %||% ""), "false") &&
+install_denied_by_env <- function() {
+  values <- Sys.getenv(c("FISKWISE_INSTALL_MISSING", "R_AW_INSTALL_MISSING"), unset = "")
+  any(tolower(trimws(values)) == "false")
+}
+
+installation_permitted <- function(apply, consent, denied, in_renv, user_lib, dependencies_known = TRUE) {
+  isTRUE(apply) && !isTRUE(denied) &&
     isTRUE(consent) && !isTRUE(in_renv) && nzchar(user_lib) && isTRUE(dependencies_known)
 }
 
@@ -343,8 +349,12 @@ package_status <- function(pkg, installed, cran_index, sha_lookup = github_sha) 
                 latest_sha = NA_character_, preserve = TRUE))
   }
   installed_ref <- if (is.null(installed)) NA_character_ else as.character(installed$remote_ref %||% NA_character_)
-  if (identical(ref, "default") && !is.na(installed_ref) && nzchar(installed_ref) &&
-      !installed_ref %in% c("HEAD", "default")) {
+  # A ref the user chose (not HEAD, not one this helper installed, not the registry pin)
+  # is preserved. Registry refs are reviewed commit SHAs or "default".
+  same_commit <- grepl("^[0-9a-f]{7,40}$", tolower(installed_ref)) &&
+    startsWith(tolower(ref), tolower(installed_ref))
+  if (!is.na(installed_ref) && nzchar(installed_ref) && !same_commit &&
+      !installed_ref %in% c("HEAD", "default", ref)) {
     return(list(source = "GitHub", state = "custom pin preserved", latest_sha = NA_character_, preserve = TRUE))
   }
   sha <- sha_lookup(source, if (identical(ref, "default")) "HEAD" else ref)
@@ -356,7 +366,7 @@ package_status <- function(pkg, installed, cran_index, sha_lookup = github_sha) 
 
 # Recognize only our own verified SHA installs; preserve user-selected refs.
 managed_installed <- function(pkg, installed, recorded) {
-  if (!is.null(installed) && identical(recorded$requested_ref, "default") &&
+  if (!is.null(installed) && !is.null(recorded$requested_ref) &&
       identical(recorded$source, pkg$source) &&
       identical(recorded$remote_sha, installed$remote_sha) &&
       identical(recorded$remote_ref, installed$remote_ref)) {
@@ -367,7 +377,7 @@ managed_installed <- function(pkg, installed, recorded) {
 
 usage <- function() cat("Usage: Rscript scripts/manage_r_packages.R [--component NAME] [--apply]\n",
                         "Default mode only reports; apply needs consent.r_packages=true in ~/.fiskwise/config.json.\n",
-                        "R_AW_INSTALL_MISSING=false and any ancestor renv project block installs.\n", sep = "")
+                        "FISKWISE_INSTALL_MISSING=false (legacy R_AW_INSTALL_MISSING=false) and any ancestor renv project block installs.\n", sep = "")
 
 main <- function(args = commandArgs(trailingOnly = TRUE)) {
   if ("--help" %in% args || "-h" %in% args) return(usage())
@@ -388,7 +398,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   registry <- if (file.exists(registry_file)) jsonlite::fromJSON(registry_file, simplifyVector = FALSE) else list()
   if (!is.null(options$component) && !options$component %in% vapply(inventory, `[[`, "", "name")) stop("Unknown component: ", options$component, call. = FALSE)
 
-  if (options$apply && identical(tolower(Sys.getenv("R_AW_INSTALL_MISSING", unset = "")), "false")) stop("R_AW_INSTALL_MISSING=false blocks package installation.", call. = FALSE)
+  if (options$apply && install_denied_by_env()) stop("FISKWISE_INSTALL_MISSING=false (or legacy R_AW_INSTALL_MISSING=false) blocks package installation.", call. = FALSE)
   if (options$apply && !isTRUE(registry$consent$r_packages)) stop("Package installation requires consent.r_packages=true in ", registry_file, call. = FALSE)
   if (options$apply && renv_project()) stop("This is inside an renv project; use renv::restore() after reviewing renv.lock.", call. = FALSE)
   user_lib <- existing_user_library()
@@ -419,7 +429,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   }
   if (options$apply) .libPaths(c(user_lib, .libPaths()))
   apply_allowed <- installation_permitted(options$apply, registry$consent$r_packages,
-                                          Sys.getenv("R_AW_INSTALL_MISSING", unset = ""),
+                                          install_denied_by_env(),
                                           renv_project(), user_lib, !length(dependency_result$unknown))
   if (options$apply && length(dependency_result$unknown)) {
     cat("Package changes skipped because required runtime dependency metadata could not be verified.\n")

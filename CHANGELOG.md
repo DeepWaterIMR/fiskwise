@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — 2026-11-30
+
+- GitHub R packages in `packages.json` are pinned to reviewed commit SHAs; `update` moves its own installs to the pin and keeps a ref the user chose. The install consent text says so.
+- The install-deny switch is `FISKWISE_INSTALL_MISSING=false`; the old `R_AW_INSTALL_MISSING=false` still works.
+
 ## 0.3.0 — 2026-11-30
 
 - Start the 0.3 series after the ecosystem review, shared by the knowledge packs (index-wise was already in it): wrong-result fixes, lifecycle and security hardening, one database lookup and one detached-run script across the packs, portability to paths with spaces, and shorter skill descriptions. Details in 0.2.8–0.2.10 and in each pack.

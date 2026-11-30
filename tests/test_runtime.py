@@ -98,15 +98,15 @@ class RPackageManagerTests(unittest.TestCase):
             f'inv <- jsonlite::fromJSON({json.dumps(str(Path(__file__).resolve().parents[1] / "packages.json"))}, simplifyVector=FALSE); '
             'pkgs <- managed_packages(inv, list(components=list(fiskwise=list(), BAIT=list()))); '
             'stopifnot(all(c("DBI", "tidyverse", "ggOceanMaps", "ggFishPlots") %in% names(pkgs))); '
-            'stopifnot(installation_permitted(TRUE, TRUE, "", FALSE, tempdir())); '
+            'stopifnot(installation_permitted(TRUE, TRUE, FALSE, FALSE, tempdir())); '
             'libdir <- tempfile("lib"); dir.create(libdir); '
             'stopifnot(identical(existing_user_library(libdir, character()), libdir)); '
             'stopifnot(identical(existing_user_library(file.path(libdir, "missing"), libdir), libdir)); '
             'stopifnot(identical(existing_user_library("", character()), "")); '
-            'stopifnot(!installation_permitted(FALSE, TRUE, "", FALSE, tempdir())); '
-            'stopifnot(!installation_permitted(TRUE, TRUE, "false", FALSE, tempdir())); '
-            'stopifnot(!installation_permitted(TRUE, TRUE, "", TRUE, tempdir())); '
-            'stopifnot(!installation_permitted(TRUE, FALSE, "", FALSE, tempdir())); '
+            'stopifnot(!installation_permitted(FALSE, TRUE, FALSE, FALSE, tempdir())); '
+            'stopifnot(!installation_permitted(TRUE, TRUE, TRUE, FALSE, tempdir())); '
+            'stopifnot(!installation_permitted(TRUE, TRUE, FALSE, TRUE, tempdir())); '
+            'stopifnot(!installation_permitted(TRUE, FALSE, FALSE, FALSE, tempdir())); '
             'stopifnot(is.null(installed_package("fiskwiseNoSuchPackage"))); '
             'stopifnot(is.null(installed_description("fiskwiseNoSuchPackage"))); '
             'stopifnot(identical(unname(cran_repo_options(c(CRAN="@CRAN@"))), "https://cloud.r-project.org")); '
@@ -132,6 +132,13 @@ class RPackageManagerTests(unittest.TestCase):
             'stopifnot(package_status(pkg, managed_installed(pkg, installed, recorded), idx, mock_sha)$preserve); '
             'installed$remote_ref <- "abc123"; installed$remote_sha <- "other"; '
             'stopifnot(package_status(pkg, managed_installed(pkg, installed, recorded), idx, mock_sha)$preserve); '
+            'sha_pin <- list(name="foo", source="owner/repo", ref="abc123"); '
+            'stopifnot(package_status(sha_pin, list(version="1", remote_ref="HEAD", remote_sha="old"), idx, mock_sha)$state == "SHA differs"); '
+            'stopifnot(package_status(sha_pin, list(version="1", remote_ref="abc123", remote_sha="abc123"), idx, mock_sha)$state == "current"); '
+            'stopifnot(isTRUE(package_status(sha_pin, list(version="1", remote_ref="feature", remote_sha="zzz"), idx, mock_sha)$preserve)); '
+            'stopifnot(package_status(list(name="foo", source="owner/repo", ref="abc1234ff"), list(version="1", remote_ref="abc1234", remote_sha="abc1234ff"), idx, function(s, r) "abc1234ff")$state == "current"); '
+            'old_pin <- list(version="1", remote_ref="old", remote_sha="old"); '
+            'stopifnot(package_status(sha_pin, managed_installed(sha_pin, old_pin, c(old_pin, list(source="owner/repo", requested_ref="old"))), idx, mock_sha)$state == "SHA differs"); '
             'sha_calls <- 0L; cached_sha <- memoize_github_sha(function(source, ref) { sha_calls <<- sha_calls + 1L; "abc123" }); '
             'cached_sha("owner/repo", "HEAD"); cached_sha("owner/repo", "HEAD"); stopifnot(sha_calls == 1L); '
             'mock_description <- function(source, sha, subdir=NULL) { '
@@ -164,7 +171,7 @@ class RPackageManagerTests(unittest.TestCase):
             'installed_lookup=function(name) list(remote_sha="oldsha"), '
             'installed_description_lookup=function(name) list(Imports="bar"), base_packages=character()); '
             'stopifnot(any(grepl("not for checked GitHub SHA", stale$unknown))); '
-            'stopifnot(!installation_permitted(TRUE, TRUE, "", FALSE, tempdir(), dependencies_known=FALSE)); '
+            'stopifnot(!installation_permitted(TRUE, TRUE, FALSE, FALSE, tempdir(), dependencies_known=FALSE)); '
             'cat("R package manager fixture checks passed\\n")'
         )
         result = subprocess.run([self.rscript, "-e", expression], capture_output=True, text=True)
@@ -188,10 +195,11 @@ class RPackageManagerTests(unittest.TestCase):
             self.assertNotEqual(apply.returncode, 0)
             self.assertIn("consent.r_packages=true", apply.stderr)
             registry.write_text('{"components":{"fiskwise":{}},"consent":{"r_packages":true}}')
-            env["R_AW_INSTALL_MISSING"] = "false"
-            blocked = subprocess.run([self.rscript, str(script), "--apply"], capture_output=True, text=True, env=env)
-            self.assertNotEqual(blocked.returncode, 0)
-            self.assertIn("R_AW_INSTALL_MISSING=false", blocked.stderr)
+            for name in ("FISKWISE_INSTALL_MISSING", "R_AW_INSTALL_MISSING"):
+                denied = dict(env, **{name: "false"})
+                blocked = subprocess.run([self.rscript, str(script), "--apply"], capture_output=True, text=True, env=denied)
+                self.assertNotEqual(blocked.returncode, 0)
+                self.assertIn("FISKWISE_INSTALL_MISSING=false", blocked.stderr)
 
 
 if __name__ == "__main__":
