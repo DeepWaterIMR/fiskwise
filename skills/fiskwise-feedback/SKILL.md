@@ -1,6 +1,7 @@
 ---
 name: fiskwise-feedback
-description: Record and, with the user's approval, report what an agent learned while using Fiskwise — pack defects it worked around, wrong or missing skill instructions, user corrections of domain facts, and tasks no skill covers — as GitHub issues or pull requests on the owning pack. Use at the end of any Fiskwise task where a trigger fired, when the user says "report this to Fiskwise", or when fiskwise-check finds unreported findings.
+description: Record what a Fiskwise task taught (pack defects, wrong instructions, user corrections, uncovered tasks) and, with approval, report it as an issue or pull request. Use when the user says "report this to Fiskwise" or a feedback trigger fired.
+license: MIT
 ---
 
 # Report what you learned back to Fiskwise

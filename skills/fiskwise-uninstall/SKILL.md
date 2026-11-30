@@ -1,6 +1,7 @@
 ---
 name: fiskwise-uninstall
 description: Preview and, only after explicit confirmation, remove recorded Fiskwise agent registrations. Use when the user asks to uninstall, remove, or detach Fiskwise. Preserve adopted installations and research projects.
+license: MIT
 ---
 
 # Confirmed uninstall

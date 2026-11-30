@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.10 — 2026-11-30
+
+- Shorten every pack skill description to a front-loaded trigger with a "Use when" clause and "use X instead" pointers between overlapping skills, so the descriptions fit the agents' skill-listing budget. Add `license` fields to pack skills.
+- Bring the changelog, brand notes and migration ledger up to date.
+
+## 0.2.9 — 2026-11-28
+
+- Registry: ggFishPlots from GitHub for gadget-wise; complete the R package lists for index-wise, spict-wise and BAIT; drop BAIT `forwarded_skills`.
+
+## 0.2.8 — 2026-11-28
+
+- Lifecycle hardening from the ecosystem review: `update` is a no-op after `uninstall` and skips unknown components; the install preview lists every write; per-entry error handling; quoted paths in the agent instruction blocks.
+- Git calls never prompt for credentials and time out; atomic 0600 UTF-8 registry writes; the R manager merges only `r_packages`.
+- Version hook trusted by hash and safe under amend, cherry-pick and revert; R installs follow `Remotes:` only to allowlisted owners; feedback scan covers the issue title, IPv6 and tokens.
+
+## 0.2.7 — 2026-11-20
+
+- Document `~/Fiskwise_data` as the shared local database folder.
+
+## 0.2.6 — 2026-11-19
+
+- Add the `"visibility": "internal"` registry field and register the IMR-internal hpc-wise pack as an opt-in component.
+
+## 0.2.5 — 2026-11-18
+
+- Redesign the knowledge pack overviews and link wise-writing and wise-presentations to their core tools (0.2.1–0.2.5).
+
 ## 0.2.4 — 2026-11-18
 
 - Add `docs/AI-DISCLOSURE.md`: AI tools are disclosed, not credited as authors; a "Use of generative AI" statement per repository, per-function AI records in R packages, and a review-before-replace rule for newer models. Linked from AGENTS.md, README.md and the managed agent instruction block.

@@ -1,6 +1,7 @@
 ---
 name: fiskwise-install
-description: Install or resume Fiskwise when the user says install https://github.com/DeepWaterIMR/fiskwise, install Fiskwise, or set up the Fiskwise ecosystem. Bootstrap core agent skills before checking R.
+description: Install or resume Fiskwise. Use when the user says "install Fiskwise", "install https://github.com/DeepWaterIMR/fiskwise" or "set up the Fiskwise ecosystem". Bootstraps the agent skills before checking R.
+license: MIT
 ---
 
 # Install Fiskwise

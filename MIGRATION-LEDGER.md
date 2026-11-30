@@ -11,7 +11,7 @@
 | BAIT | [BAIT](https://github.com/DeepWaterIMR/BAIT) | `e96ae01` |
 
 The four renamed repositories retain their repository IDs and history. `fiskwise` is a new
-public hub; `gadget-wise` is a new empty public repository. Existing component licenses
+public hub; `gadget-wise` was created as a new, then empty, public repository (it is now an available pack). Existing component licenses
 were not changed. New hub code and original brand assets use the MIT license.
 
 ## Local migration

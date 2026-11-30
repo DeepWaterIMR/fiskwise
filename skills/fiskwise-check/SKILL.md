@@ -1,6 +1,7 @@
 ---
 name: fiskwise-check
-description: Check Fiskwise readiness, diagnose missing skills or tools, or plan a repair when the user says check Fiskwise or repair Fiskwise. Inspect before changing anything.
+description: Check Fiskwise readiness, diagnose missing skills or tools, and plan repairs. Use when the user says "check Fiskwise" or "repair Fiskwise", or a Fiskwise skill or tool is missing. Inspect before changing anything.
+license: MIT
 ---
 
 # Check Fiskwise

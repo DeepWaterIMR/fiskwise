@@ -1,6 +1,7 @@
 ---
 name: fiskwise-update
-description: Update Fiskwise and its installed knowledge packs and managed R packages when the user says update Fiskwise or update the Fiskwise ecosystem. Keep database refreshes separate.
+description: Update Fiskwise, its installed packs and its managed R packages. Use when the user says "update Fiskwise" or "update the Fiskwise ecosystem". Database refreshes are separate (biotic-server-setup).
+license: MIT
 ---
 
 # Update installed Fiskwise software

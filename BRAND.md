@@ -11,7 +11,7 @@ researcher-led knowledge packs, not trained models or autonomous scientific auth
 - Off-white `#F7FAFC`: page background; white cards with restrained borders.
 - Typography: the local Aptos / Segoe UI / Helvetica Neue / Arial system stack.
 - `assets/wordmark.svg`, `mark.svg`, `mark-light.svg`, `favicon.svg`: primary marks.
-- `assets/icons/`: nine component icons; accent colors distinguish knowledge packs.
+- `assets/icons/`: ten component icons; accent colors distinguish knowledge packs.
 - `assets/part-of-fiskwise.svg`: ecosystem membership, not certification or endorsement.
 
 Use the SVG wordmark on light surfaces and the light mark on navy. Preserve proportions,

@@ -1,6 +1,7 @@
 ---
 name: fiskwise-workflow
 description: Coordinate Fiskwise fisheries research and route work to the specialist knowledge packs. Use when the user asks to use Fiskwise, combine its packs, or conduct Fiskwise research.
+license: MIT
 ---
 
 # Fiskwise research workflow
