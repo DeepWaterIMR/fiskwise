@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-11-30
+
+- Start the 0.3 series after the ecosystem review, shared by the knowledge packs (index-wise was already in it): wrong-result fixes, lifecycle and security hardening, one database lookup and one detached-run script across the packs, portability to paths with spaces, and shorter skill descriptions. Details in 0.2.8–0.2.10 and in each pack.
+
 ## 0.2.10 — 2026-11-30
 
 - Shorten every pack skill description to a front-loaded trigger with a "Use when" clause and "use X instead" pointers between overlapping skills, so the descriptions fit the agents' skill-listing budget. Add `license` fields to pack skills.
