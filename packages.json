@@ -232,6 +232,47 @@
     ]
   },
   {
+    "name": "ices-wise",
+    "kind": "knowledge",
+    "label": "Bring in ICES stock data",
+    "purpose": "ICES assessment results, reference points, advice history and official catches from R.",
+    "detail": "Fetch ICES stock assessment graphs with icesSAG, advised catches and scenarios from the ICES advice database, and official nominal catches by country and area, with provenance and the known pitfalls.",
+    "repo": "https://github.com/DeepWaterIMR/ices-wise",
+    "site": null,
+    "status": "available",
+    "icon": "ices",
+    "accent": "#2B6A9B",
+    "skills": "ices-*",
+    "install": "Install https://github.com/DeepWaterIMR/ices-wise",
+    "owner": "DeepWaterIMR",
+    "license": "https://github.com/DeepWaterIMR/ices-wise/blob/main/LICENSE",
+    "core": false,
+    "dependencies": [],
+    "skill_roots": [
+      "skills"
+    ],
+    "install_skill": "ices-install",
+    "update_skill": "ices-update",
+    "r_packages": [
+      {
+        "name": "icesSAG",
+        "source": "CRAN"
+      },
+      {
+        "name": "jsonlite",
+        "source": "CRAN"
+      }
+    ],
+    "lifecycle": {
+      "availability": "available",
+      "managed_updates": true,
+      "database_refresh": false
+    },
+    "role": "data",
+    "example": "Get the ICES advice history and official catches by country for ghl.27.561214, and compare them with the assessment catches.",
+    "overview": "https://deepwaterimr.github.io/fiskwise/ices-wise.html"
+  },
+  {
     "name": "index-wise",
     "kind": "knowledge",
     "label": "Build and evaluate survey indices",

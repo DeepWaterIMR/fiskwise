@@ -24,6 +24,7 @@ COMPONENT_CONFIGS = {'wise-writing': ('.wise-writing', '.academic-writing', 'aca
                      'spict-wise': ('.spict-wise', '.spict-template', 'spict_template_path'),
                      'gadget-wise': ('.gadget-wise', '.gadget-wise', 'gadget_wise_path'),
                      'BAIT': ('.bait', '.bait', 'bait_path'),
+                     'ices-wise': ('.ices-wise', '.ices-wise', 'ices_wise_path'),
                      'wise-presentations': ('.wise-presentations', '.wise-presentations', 'wise_presentations_path')}
 
 def stamp():

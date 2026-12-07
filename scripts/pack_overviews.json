@@ -52,6 +52,21 @@
       ["Query, mapping, and analysis recipes", "https://github.com/DeepWaterIMR/BAIT/tree/main/cookbook"]
     ]
   },
+  "ices-wise": {
+    "intro": "Bring public ICES stock information into an R project: the published assessment, its reference points, the advice and its history, and official catches by country.",
+    "uses": [
+      ["Get an ICES assessment", "Fetch recruitment, SSB, fishing pressure, assessment catches, reference points and stock status for a stock and year with icesSAG."],
+      ["Build the advice history", "Collect advised catches, advice basis, DOIs and catch scenarios across years for an advice sheet or a comparison."],
+      ["Compile official catches", "Read ICES official nominal catches by country and ICES area without double counting, and shape them for spict-wise or gadget-wise."],
+      ["Check the numbers", "Compare assessment and official catches, and recognise stocks that ICES no longer assesses, such as the Northeast Arctic stocks handled by JRN-AFWG."]
+    ],
+    "setup": "Needs R with icesSAG and internet access to ICES; no credentials or database. Ask for an ICES stock by its code, for example ghl.27.561214.",
+    "resources": [
+      ["icesSAG package", "https://github.com/ices-tools-prod/icesSAG"],
+      ["ICES Stock Assessment Graphs", "https://sg.ices.dk"],
+      ["ICES catch statistics", "https://www.ices.dk/data/dataset-collections/Pages/Fish-catch-and-stock-assessment.aspx"]
+    ]
+  },
   "index-wise": {
     "intro": "Build and validate an sdmTMB survey index that tracks relative abundance or biomass and can feed a stock assessment.",
     "uses": [

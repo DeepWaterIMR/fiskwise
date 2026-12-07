@@ -24,7 +24,9 @@ Always read wise-writing's `r-code-style` before creating or editing R code. Use
 | Goal | Packs, in order |
 |---|---|
 | Survey index for an assessment | BAIT (or own data) → index-wise → assessment-index hand-off → spict-wise or gadget-wise |
-| Assessment chapter and advice | spict-wise or gadget-wise → wise-writing (`academic-assessment-report`, `academic-advice-sheet`) → wise-presentations |
+| Assessment chapter and advice | ices-wise (previous assessment, reference points, advice history) → spict-wise or gadget-wise → wise-writing (`academic-assessment-report`, `academic-advice-sheet`) → wise-presentations |
+| Catch series for an assessment | BAIT `catch-data` (Norwegian landings by gear) + ices-wise `ices-catches` (official catches of all countries) → spict-wise or gadget-wise |
+| ICES assessment results, reference points, advice or official catches | ices-wise (`ices-stock-data`, `ices-catches`) |
 | Biotic analysis report | BAIT → wise-writing (`academic-data-report`) → wise-presentations |
 | PowerPoint (.pptx) deck | wise-presentations' `make-presentation`, section "PowerPoint" |
 

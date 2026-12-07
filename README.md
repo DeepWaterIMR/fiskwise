@@ -1,7 +1,7 @@
 # Fiskwise — Agentic AI tools for fisheries science
 
 <!-- version -->
-**Version 0.3.2** (2026-11-30)
+**Version 0.3.3** (2026-12-07)
 <!-- /version -->
 
 [![Publish Fiskwise](https://github.com/DeepWaterIMR/fiskwise/actions/workflows/pages.yml/badge.svg)](https://github.com/DeepWaterIMR/fiskwise/actions/workflows/pages.yml)
@@ -31,6 +31,7 @@ independently or together. Raw confidential data must remain local.
 | [wise-writing](https://github.com/DeepWaterIMR/wise-writing) | Scientific writing, reproducible documents, and review | Repository |
 | [wise-presentations](https://github.com/DeepWaterIMR/wise-presentations) | Scientific presentation planning, creation, and visual review | [Learning hub](https://deepwaterimr.github.io/wise-presentations/) |
 | [BAIT](https://github.com/DeepWaterIMR/BAIT) | Access, preparation, analysis, and visualization of IMR Biotic data and Norwegian catch data | [Documentation](https://deepwaterimr.github.io/BAIT/) |
+| [ices-wise](https://github.com/DeepWaterIMR/ices-wise) | ICES assessment results, reference points, advice history, and official catches | Repository |
 | [index-wise](https://github.com/DeepWaterIMR/index-wise) | Development, validation, and reporting of survey indices using sdmTMB | Repository |
 | [spict-wise](https://github.com/DeepWaterIMR/spict-wise) | SPiCT stock assessments, diagnostics, sensitivity analyses, and advice | Repository |
 | [gadget-wise](https://github.com/DeepWaterIMR/gadget-wise) | gadget3 fisheries and ecosystem models: structure, data, fitting, diagnostics, projections, and reports | Repository |
@@ -61,7 +62,7 @@ Core installation registers **wise-writing first**, even when
 R is missing. Fiskwise then guides toolchain checks and asks for revocable permission
 before installing/updating managed R packages (including ggOceanMaps and ggFishPlots).
 R, Quarto CLI and system tools require separate approval. Declining package permission
-keeps the skills usable and reports incomplete runtime setup. Presentations and method packs are installed
+keeps the skills usable and reports incomplete runtime setup. Presentations, ices-wise and method packs are installed
 on demand; BAIT is offered to IMR users with its own privacy/database choices.
 
 Use `Update Fiskwise` for installed software, or `Uninstall Fiskwise` for an
